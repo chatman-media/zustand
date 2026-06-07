@@ -2533,6 +2533,204 @@ describe('when create devtools was called multiple times with `name` and `store`
           })
         })
       })
+
+      describe('DISPATCH and payload of type...', () => {
+        describe('JUMP_TO_STATE...', () => {
+          it('does not corrupt store state when dispatched state is missing the store key', async () => {
+            const { devtools: newDevtools } = await import('zustand/middleware')
+            const name = 'testName'
+            const storeName = 'someStore'
+            const options = {
+              name,
+              store: storeName,
+              testStore: storeName,
+            }
+            const initialState = { count: 0 }
+            const api = createStore(
+              newDevtools(() => initialState, { enabled: true, ...options }),
+            )
+
+            const [connectionSubscriber] = getNamedConnectionSubscribers(
+              getKeyFromOptions(options),
+            )
+            // Dispatch a state that does NOT contain the store key — simulates a
+            // devtools message from a different store's timeline.
+            connectionSubscriber({
+              type: 'DISPATCH',
+              payload: { type: 'JUMP_TO_STATE' },
+              state: JSON.stringify({ otherStore: { count: 99 } }),
+            })
+
+            // Before the fix, state[store] === undefined caused setStateFromDevtools(undefined)
+            // which corrupted the store to undefined.
+            expect(api.getState()).toStrictEqual(initialState)
+          })
+
+          it('updates store state when dispatched state contains the store key', async () => {
+            const { devtools: newDevtools } = await import('zustand/middleware')
+            const name = 'testName'
+            const storeName = 'someStore'
+            const options = {
+              name,
+              store: storeName,
+              testStore: storeName,
+            }
+            const initialState = { count: 0 }
+            const api = createStore(
+              newDevtools(() => initialState, { enabled: true, ...options }),
+            )
+            const newState = { count: 42 }
+
+            const [connectionSubscriber] = getNamedConnectionSubscribers(
+              getKeyFromOptions(options),
+            )
+            connectionSubscriber({
+              type: 'DISPATCH',
+              payload: { type: 'JUMP_TO_STATE' },
+              state: JSON.stringify({ [storeName]: newState }),
+            })
+
+            expect(api.getState()).toStrictEqual(newState)
+          })
+        })
+
+        describe('JUMP_TO_ACTION...', () => {
+          it('does not corrupt store state when dispatched state is missing the store key', async () => {
+            const { devtools: newDevtools } = await import('zustand/middleware')
+            const name = 'testName'
+            const storeName = 'someStore'
+            const options = {
+              name,
+              store: storeName,
+              testStore: storeName,
+            }
+            const initialState = { count: 0 }
+            const api = createStore(
+              newDevtools(() => initialState, { enabled: true, ...options }),
+            )
+
+            const [connectionSubscriber] = getNamedConnectionSubscribers(
+              getKeyFromOptions(options),
+            )
+            connectionSubscriber({
+              type: 'DISPATCH',
+              payload: { type: 'JUMP_TO_ACTION' },
+              state: JSON.stringify({ otherStore: { count: 99 } }),
+            })
+
+            expect(api.getState()).toStrictEqual(initialState)
+          })
+
+          it('updates store state when dispatched state contains the store key', async () => {
+            const { devtools: newDevtools } = await import('zustand/middleware')
+            const name = 'testName'
+            const storeName = 'someStore'
+            const options = {
+              name,
+              store: storeName,
+              testStore: storeName,
+            }
+            const initialState = { count: 0 }
+            const api = createStore(
+              newDevtools(() => initialState, { enabled: true, ...options }),
+            )
+            const newState = { count: 42 }
+
+            const [connectionSubscriber] = getNamedConnectionSubscribers(
+              getKeyFromOptions(options),
+            )
+            connectionSubscriber({
+              type: 'DISPATCH',
+              payload: { type: 'JUMP_TO_ACTION' },
+              state: JSON.stringify({ [storeName]: newState }),
+            })
+
+            expect(api.getState()).toStrictEqual(newState)
+          })
+        })
+
+        describe('IMPORT_STATE...', () => {
+          it('does not corrupt store state when last computed state is missing the store key', async () => {
+            const { devtools: newDevtools } = await import('zustand/middleware')
+            const name = 'testName'
+            const storeName = 'someStore'
+            const options = {
+              name,
+              store: storeName,
+              testStore: storeName,
+            }
+            const initialState = { count: 0 }
+            const api = createStore(
+              newDevtools(() => initialState, { enabled: true, ...options }),
+            )
+
+            const [connectionSubscriber] = getNamedConnectionSubscribers(
+              getKeyFromOptions(options),
+            )
+            // computedStates contain a state without the store key.
+            connectionSubscriber({
+              type: 'DISPATCH',
+              payload: {
+                type: 'IMPORT_STATE',
+                nextLiftedState: {
+                  computedStates: [
+                    { state: { otherStore: { count: 5 } } },
+                    { state: { otherStore: { count: 99 } } },
+                  ],
+                },
+              },
+            })
+
+            // Before the fix, lastComputedState[store] === undefined caused
+            // setStateFromDevtools(undefined) which corrupted the store.
+            expect(api.getState()).toStrictEqual(initialState)
+          })
+
+          it('updates store state and calls connection.send when last computed state contains the store key', async () => {
+            const { devtools: newDevtools } = await import('zustand/middleware')
+            const name = 'testName'
+            const storeName = 'someStore'
+            const options = {
+              name,
+              store: storeName,
+              testStore: storeName,
+            }
+            const initialState = { count: 0 }
+            const api = createStore(
+              newDevtools(() => initialState, { enabled: true, ...options }),
+            )
+            const newState = { count: 77 }
+            const nextLiftedState = {
+              computedStates: [
+                { state: { [storeName]: { count: 10 } } },
+                { state: { [storeName]: newState } },
+              ],
+            }
+
+            const [connection] = getNamedConnectionApis(
+              getKeyFromOptions(options),
+            )
+            connection.send.mockClear()
+
+            const [connectionSubscriber] = getNamedConnectionSubscribers(
+              getKeyFromOptions(options),
+            )
+            connectionSubscriber({
+              type: 'DISPATCH',
+              payload: {
+                type: 'IMPORT_STATE',
+                nextLiftedState,
+              },
+            })
+
+            expect(api.getState()).toStrictEqual(newState)
+            expect(connection.send).toHaveBeenLastCalledWith(
+              null,
+              nextLiftedState,
+            )
+          })
+        })
+      })
     })
   })
 })

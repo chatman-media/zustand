@@ -388,11 +388,14 @@ const devtoolsImpl: DevtoolsImpl =
                   setStateFromDevtools(state)
                   return
                 }
+                const storeState = state[store]
+                if (storeState === undefined || storeState === null) {
+                  return
+                }
                 if (
-                  JSON.stringify(api.getState()) !==
-                  JSON.stringify(state[store])
+                  JSON.stringify(api.getState()) !== JSON.stringify(storeState)
                 ) {
-                  setStateFromDevtools(state[store] as S)
+                  setStateFromDevtools(storeState as S)
                 }
               })
 
@@ -404,7 +407,11 @@ const devtoolsImpl: DevtoolsImpl =
               if (store === undefined) {
                 setStateFromDevtools(lastComputedState)
               } else {
-                setStateFromDevtools(lastComputedState[store])
+                const storeState = lastComputedState[store]
+                if (storeState === undefined || storeState === null) {
+                  return
+                }
+                setStateFromDevtools(storeState)
               }
               connection?.send(
                 null as any, // FIXME no-any

@@ -167,7 +167,9 @@ const removeStoreFromTrackedConnections = (
 }
 
 // V8 (Chrome/Edge/Node): "at <name> (<source>)"
-const v8StackLineRe = /.+ (.+) .+/
+// Capture <name> non-greedily up to the parenthesized source so the match is
+// not broken by spaces in <source> (e.g. "at setCount (/My App/store.ts:1:1)").
+const v8StackLineRe = /^at (.+?) \(/
 // SpiderMonkey (Firefox) / JavaScriptCore (Safari): "<name>@<source>"
 const geckoStackLineRe = /^([^@]+)@/
 

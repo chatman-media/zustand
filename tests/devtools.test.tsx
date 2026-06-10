@@ -275,6 +275,63 @@ describe('When state changes with automatic setter inferring...', () => {
       globalThis.Error = OriginalError
     }
   })
+
+  it('infers caller name when the source path contains spaces (V8 stack)', () => {
+    const v8Stack = [
+      'Error',
+      '    at Object.setState [as setState] (http://localhost/devtools.ts:200:5)',
+      '    at api.setState (http://localhost/devtools.ts:210:5)',
+      '    at setCount (/Users/me/My Project/app.ts:10:5)',
+    ].join('\n')
+
+    const OriginalError = Error
+    function ErrorWithV8Stack(
+      ...args: ConstructorParameters<typeof OriginalError>
+    ) {
+      const err = new OriginalError(...args)
+      Object.defineProperty(err, 'stack', {
+        value: v8Stack,
+        configurable: true,
+        writable: true,
+      })
+      return err
+    }
+    ErrorWithV8Stack.prototype = OriginalError.prototype
+    ;(ErrorWithV8Stack as unknown as typeof Error).captureStackTrace =
+      OriginalError.captureStackTrace
+    globalThis.Error = ErrorWithV8Stack as unknown as typeof Error
+
+    try {
+      const options = {
+        name: 'testOptionsName',
+        enabled: true,
+      }
+
+      const api = createStore<{
+        count: number
+        setCount: (count: number) => void
+      }>()(
+        devtools(
+          (set) => ({
+            count: 0,
+            setCount: (newCount: number) => {
+              set({ count: newCount })
+            },
+          }),
+          options,
+        ),
+      )
+
+      api.getState().setCount(10)
+      const [connection] = getNamedConnectionApis(options.name)
+      expect(connection.send).toHaveBeenLastCalledWith(
+        { type: 'setCount' },
+        { count: 10, setCount: expect.any(Function) },
+      )
+    } finally {
+      globalThis.Error = OriginalError
+    }
+  })
 })
 
 describe('when it receives a message of type...', () => {
